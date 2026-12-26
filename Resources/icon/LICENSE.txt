@@ -1,0 +1,5 @@
+The knot in knot.png, discord-icon.png and ../AppIcon.icns is the logo of
+hydrax.org. It is not covered by the MIT License of this project.
+
+You may build and pass on Voiceplates unchanged with this icon. If you publish
+a modified version under your own name, please use an icon of your own.
