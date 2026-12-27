@@ -13,10 +13,10 @@ def person(uid, nick, **voice):
             "voice_state": {"mute": False, "self_mute": False, "suppress": False, **voice}}
 
 class Fake:
-    def __init__(self, token=None, login=False, deny=False, reject_refresh=False, bad_id=False, expire_auth=False, apps=None):
+    def __init__(self, token=None, login=False, deny=False, reject_refresh=False, bad_id=False, expire_auth=False, apps=None, own=None, everyone=False):
         self.dir = tempfile.mkdtemp(prefix="vo", dir="/tmp" if len(tempfile.gettempdir()) > 70 else None)
         self.deny, self.reject_refresh, self.bad_id, self.expire_auth = deny, reject_refresh, bad_id, expire_auth
-        self.calls, self.grants, self.lines, self.visible, self.menu, self.subs = [], [], [], [], [], set()
+        self.calls, self.grants, self.lines, self.visible, self.menu, self.offered, self.drawn, self.subs = [], [], [], [], [], [], [], set()
         self.channel, self.challenge, self.conn, self.lock = None, None, None, threading.Lock()
         self.token_file = self.dir + "/token"
         if token: json.dump(token, open(self.token_file, "w"))
@@ -32,11 +32,12 @@ class Fake:
         self.open()
         self.app = subprocess.Popen([APP, "-discordClientID", CLIENT, "-testSocketDirectory", self.dir, "-testTokenFile", self.token_file,
             "-testTokenURL", f"http://127.0.0.1:{self.http.server_port}/", "-testLogin", "YES" if login else "NO",
-            "-onlyInSelectedApps", "YES" if apps else "NO", "-selectedApps", apps or "{}", "-showEveryone", "NO"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+            "-onlyInSelectedApps", "YES" if apps else "NO", "-selectedApps", apps or "{}", "-showEveryone", "YES" if everyone else "NO",
+            *(["-ownDisplay", own] if own else [])], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
         threading.Thread(target=self.collect, daemon=True).start()
 
     def collect(self):
-        for line in self.app.stdout: {"VISIBLE": self.visible, "MENU": self.menu}.get(line.split()[0], self.lines).append(line.strip())
+        for line in self.app.stdout: {"VISIBLE": self.visible, "MENU": self.menu, "OFFERED": self.offered, "DRAWN": self.drawn}.get(line.split()[0], self.lines).append(line.strip())
 
     def expect_visible(self, wanted):
         time.sleep(0.4); assert self.visible and self.visible[-1] == f"VISIBLE {str(wanted).lower()}", self.visible
@@ -96,6 +97,7 @@ class Fake:
             else: data = {"code": "abc"}
         elif cmd == "AUTHENTICATE" and self.expire_auth and args["access_token"] != "fresh":
             evt, data = "ERROR", {"code": 4009, "message": "Invalid token"}
+        elif cmd == "AUTHENTICATE": data = {"user": {"id": "me", "username": "me"}}
         elif cmd == "SUBSCRIBE": self.subs.add((m["evt"], args.get("channel_id")))
         elif cmd == "UNSUBSCRIBE": self.subs.remove((m["evt"], args.get("channel_id")))
         elif cmd == "GET_SELECTED_VOICE_CHANNEL": data = self.channel
@@ -111,6 +113,13 @@ class Fake:
             if self.lines and self.lines[-1] == "STATE " + text: return
             time.sleep(0.02)
         raise AssertionError(f"expected {text!r}, got {self.lines[-4:]}")
+
+    def expect_drawn(self, text, timeout=9):
+        end = time.time() + timeout
+        while time.time() < end:
+            if self.drawn and self.drawn[-1] == "DRAWN " + text: return
+            time.sleep(0.02)
+        raise AssertionError(f"expected {text!r}, got {self.drawn[-4:]}")
 
     def close(self): self.app.kill(); self.http.shutdown()
 
@@ -160,19 +169,50 @@ def user_declines():
 
 def shown_in_any_app():
     f = Fake(token=token(6)); yield f
-    f.expect("connected []"); f.expect_visible(False); assert "{*Whenever I’m in a Voice Channel | Only While" in f.menu[0], f.menu
+    f.expect("connected []"); f.expect_visible(False)
+    assert f.menu == ["MENU Not set up yet | Connect to Discord … | Move Overlay | Settings … | Quit"], f.menu
+    assert "World of Warcraft" in f.offered[0] and "Finder" in f.offered[0], f.offered
     f.join("A", person("1", "Anna")); f.expect("connected [Anna]"); f.expect_visible(True)
     f.join(None); f.expect("connected []"); f.expect_visible(False)
 
 def shown_with_selected_app():
     f = Fake(token=token(6), apps='{"com.apple.finder" = Finder; "no.such.app" = Other;}'); yield f
     f.expect("connected []"); f.expect_visible(True)
-    assert "*Only While One of These Apps Is Running: | *Finder | *Other | World of Warcraft | Add a Running App {" in f.menu[0], f.menu
-    assert "Finder" not in f.menu[0].split("{")[-1], "already chosen apps are offered again"
+    assert "World of Warcraft" in f.offered[0] and "Finder" not in f.offered[0], f.offered
 
 def hidden_without_selected_app():
     f = Fake(token=token(6), apps='{"no.such.app" = Other;}'); yield f
     f.expect("connected []"); f.join("A", person("1", "Anna")); f.expect("connected [Anna]"); f.expect_visible(False)
+
+def own_microphone_always():
+    f = Fake(token=token(6), own="always"); f.channel = {"id": "A", "voice_states": [person("1", "Anna"), person("me", "Ich")]}; yield f
+    f.expect_drawn("idle []")
+    f.event("SPEAKING_START", {"user_id": "me"}); f.expect_drawn("speaking []")
+    f.event("SPEAKING_START", {"user_id": "1"}); f.expect_drawn("speaking [Anna]")
+    f.event("SPEAKING_STOP", {"user_id": "me"}); f.expect_drawn("idle [Anna]")
+    f.event("SPEAKING_START", {"user_id": "me"}); f.event("VOICE_STATE_UPDATE", person("me", "Ich", self_mute=True)); f.expect_drawn("muted [Anna]")
+    f.event("VOICE_STATE_UPDATE", person("me", "Ich")); f.expect_drawn("idle [Anna]")
+    f.event("VOICE_STATE_UPDATE", person("me", "Ich", self_deaf=True)); f.expect_drawn("muted [Anna]")
+    f.join(None); f.expect_drawn("none []")
+    f.join("B", person("me", "Ich", mute=True)); f.expect_drawn("muted []")
+
+def own_microphone_while_speaking():
+    f = Fake(token=token(6)); f.channel = {"id": "A", "voice_states": [person("me", "Ich")]}; yield f
+    f.expect_drawn("hidden []")
+    f.event("SPEAKING_START", {"user_id": "me"}); f.expect_drawn("speaking []")
+    f.event("SPEAKING_STOP", {"user_id": "me"}); f.expect_drawn("hidden []")
+    f.event("SPEAKING_START", {"user_id": "me"}); f.expect_drawn("speaking []")
+    f.event("VOICE_STATE_UPDATE", person("me", "Ich", self_mute=True)); f.expect_drawn("hidden []")
+
+def own_microphone_never():
+    f = Fake(token=token(6), own="never"); f.channel = {"id": "A", "voice_states": [person("1", "Anna"), person("me", "Ich")]}; yield f
+    f.expect("connected [Anna,Ich]")
+    f.event("SPEAKING_START", {"user_id": "me"}); f.event("SPEAKING_START", {"user_id": "1"}); f.expect_drawn("none [Anna]")
+
+def own_microphone_and_everyone():
+    f = Fake(token=token(6), everyone=True); f.channel = {"id": "A", "voice_states": [person("me", "Ich")] + [person(str(n), f"P{n}") for n in range(1, 11)]}; yield f
+    f.expect_drawn("hidden [" + ",".join(f"P{n}" for n in range(1, 10)) + "]")
+    f.event("SPEAKING_START", {"user_id": "10"}); f.expect_drawn("hidden [" + ",".join(f"P{n}" for n in [*range(1, 9), 10]) + "]")
 
 def wrong_id():
     f = Fake(login=True, bad_id=True); yield f
@@ -195,7 +235,8 @@ def run(test):
     finally: f.close()
 
 tests = [first_login, follow_channels, discord_restart, renew_expired, renew_revoked_access, no_popup_in_game, user_declines, wrong_id,
-         shown_in_any_app, shown_with_selected_app, hidden_without_selected_app]
+         shown_in_any_app, shown_with_selected_app, hidden_without_selected_app,
+         own_microphone_always, own_microphone_while_speaking, own_microphone_never, own_microphone_and_everyone]
 threads = [threading.Thread(target=run, args=(t,)) for t in tests]
 [t.start() for t in threads]; [t.join() for t in threads]
 for t in tests: print("OK  " if results[t.__name__] is True else "FAIL", t.__name__, "" if results[t.__name__] is True else results[t.__name__])

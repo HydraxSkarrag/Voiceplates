@@ -5,9 +5,11 @@ import SwiftUI
 /// and never takes focus or clicks unless it is being moved.
 @MainActor
 final class OverlayPanel: NSPanel {
-    private static let panelSize = NSSize(width: 260, height: 420)
+    private static let panelSize = NSSize(width: 260, height: 450)
     private static let positionKey = "overlayTopLeft"
     private let state: VoiceState
+    private let content = DragView(frame: NSRect(origin: .zero, size: panelSize))
+    var onKeepPosition: (() -> Void)?
 
     init(state: VoiceState) {
         self.state = state
@@ -26,12 +28,14 @@ final class OverlayPanel: NSPanel {
         level = .screenSaver
         collectionBehavior = [.canJoinAllSpaces, .canJoinAllApplications, .fullScreenAuxiliary, .stationary, .ignoresCycle]
 
-        let content = DragView(frame: NSRect(origin: .zero, size: Self.panelSize))
         let hosting = NSHostingView(rootView: OverlayView(state: state))
         hosting.sizingOptions = []
         hosting.frame = content.bounds
         hosting.autoresizingMask = [.width, .height]
         content.addSubview(hosting)
+        content.addSubview(content.button)
+        content.button.target = self
+        content.button.action = #selector(keepPosition)
         contentView = content
         restorePosition()
     }
@@ -42,8 +46,11 @@ final class OverlayPanel: NSPanel {
     func setPlacing(_ placing: Bool) {
         state.isPlacing = placing
         ignoresMouseEvents = !placing
+        content.button.isHidden = !placing
         if !placing { savePosition() }
     }
+
+    @objc private func keepPosition() { onKeepPosition?() }
 
     /// Uses the saved spot, or the top left of the main screen if that spot is no longer on any screen.
     func restorePosition() {
@@ -69,9 +76,26 @@ final class OverlayPanel: NSPanel {
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 }
 
-/// Lets the whole panel be dragged; only receives clicks while the panel accepts them.
+/// Lets the whole panel be dragged, except for the button; only receives clicks while the panel accepts them.
 private final class DragView: NSView {
-    override func hitTest(_ point: NSPoint) -> NSView? { self }
+    let button: NSButton
+
+    override init(frame: NSRect) {
+        button = NSButton(title: tr("Keep This Position"), target: nil, action: nil)
+        super.init(frame: frame)
+        button.controlSize = .large
+        button.bezelColor = .controlAccentColor
+        button.sizeToFit()
+        button.setFrameOrigin(NSPoint(x: (frame.width - button.frame.width) / 2, y: 14))
+        button.isHidden = true
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        !button.isHidden && button.frame.contains(convert(point, from: superview)) ? button : self
+    }
+
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func mouseDown(with event: NSEvent) { window?.performDrag(with: event) }
 }

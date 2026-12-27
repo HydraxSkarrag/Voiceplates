@@ -11,23 +11,28 @@ Discord's own game overlay only exists on Windows. This is a small native
 replacement for the one part you miss most: whose voice is that? It was made for
 raids in World of Warcraft.
 
-<img src="docs/overlay.png" alt="Three views of the overlay: only the people who are speaking, everyone in the channel, and the overlay while it is being moved." width="880">
+<img src="docs/overlay.png" alt="Three views of the overlay: only the people who are speaking, including yourself, everyone in the channel, and yourself muted." width="880">
 
 ## What it does
 
 - **Nothing to start before you play.** It opens at login and shows up by itself:
   whenever you are in a voice channel, or only while certain apps are running.
-  You choose in the menu.
+  You choose in the settings.
 - **Follows you** from voice channel to voice channel, and reconnects by itself
   when Discord restarts.
 - **Works over full-screen games**, never takes the focus and lets every click
   through.
-- **Stays where you put it.** Move it once, from the menu.
+- **Stays where you put it.** Choose **Move Overlay** once and drag it into place.
 - Shows only the people speaking, or everyone in the channel with muted people
   marked.
+- **Shows when you can be heard yourself:** a green badge while Discord sends
+  your voice, handy with push-to-talk. If you like, it stays and turns grey when
+  you are silent and red when you are muted.
 - English and German.
 
-It is a separate window. It does not touch any game, its files or its memory.
+<img src="docs/settings.png" alt="The settings window: what you see, when it shows, start at login and the Discord connection." width="480">
+
+The overlay is a separate window. It does not touch any game, its files or its memory.
 
 ## What you need
 
@@ -89,12 +94,12 @@ testers in the portal. Everyone then enters the same Client ID.
 | What you see | What to do |
 | - | - |
 | No icon in the menu bar | Start Voiceplates from the Applications folder. |
-| It doesn't start at login | Check **Start at Login** in the menu. The app has to be in an Applications folder. |
+| It doesn't start at login | Check **Start at Login** in the settings. The app has to be in an Applications folder. |
 | "Waiting for Discord" | Start the Discord desktop app. Voiceplates tries again every five seconds. |
 | "Discord needs you to log in again" | Choose **Reconnect to Discord** in the menu. |
 | An OAuth2 error while connecting | Check the redirect. It has to be exactly `http://127.0.0.1`, without a slash at the end. |
 | macOS asks for your keychain password | Happens after an update. Choose **Always Allow**. |
-| No names over the game | Set **Show Overlay** to **Whenever I’m in a Voice Channel**. If that helps, the game was not in the list of apps. If names show up on the desktop but not over the game, switch it to windowed mode. |
+| No names over the game | In the settings, choose **Whenever I’m in a voice channel**. If that helps, the game was not in the list of apps. If names show up on the desktop but not over the game, switch it to windowed mode. |
 | A warning sign in the menu bar | The connection needs you. The menu says why. |
 
 ## Privacy

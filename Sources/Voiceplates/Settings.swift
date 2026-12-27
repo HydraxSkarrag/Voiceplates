@@ -14,6 +14,11 @@ enum Settings {
         set { defaults.set(newValue, forKey: "showEveryone") }
     }
 
+    static var ownDisplay: OwnDisplay {
+        get { defaults.string(forKey: "ownDisplay").flatMap(OwnDisplay.init) ?? .whileSpeaking }
+        set { defaults.set(newValue.rawValue, forKey: "ownDisplay") }
+    }
+
     /// Off: the overlay appears in every app while the user is in a voice channel.
     static var onlyInSelectedApps: Bool {
         get { defaults.bool(forKey: "onlyInSelectedApps") }

@@ -129,12 +129,13 @@ final class DiscordVoiceSource {
     }
 
     private func authenticate(_ token: DiscordToken, on socket: DiscordSocket, mayRefresh: Bool) {
-        send("AUTHENTICATE", args: ["access_token": token.accessToken]) { [weak self] _, error in
+        send("AUTHENTICATE", args: ["access_token": token.accessToken]) { [weak self] data, error in
             guard let self else { return }
             if let error {
                 mayRefresh ? refresh(token, on: socket) : (state.connection = .failed(error))
                 return
             }
+            state.ownID = ((data as? [String: Any])?["user"] as? [String: Any])?["id"] as? String
             state.connection = .connected
             mayAskUser = false
             send("SUBSCRIBE", event: "VOICE_CHANNEL_SELECT")
@@ -204,7 +205,7 @@ final class DiscordVoiceSource {
         guard let user = data["user"] as? [String: Any], let id = user["id"] as? String else { return nil }
         let names = [data["nick"], user["global_name"], user["username"]].compactMap { $0 as? String }
         let voice = data["voice_state"] as? [String: Any] ?? [:]
-        let muted = ["mute", "self_mute", "suppress"].contains { voice[$0] as? Bool == true }
+        let muted = ["mute", "self_mute", "self_deaf", "suppress"].contains { voice[$0] as? Bool == true }
         let avatar = (user["avatar"] as? String).flatMap {
             URL(string: "https://cdn.discordapp.com/avatars/\(id)/\($0).png?size=64")
         }

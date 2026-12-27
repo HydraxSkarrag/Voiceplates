@@ -8,6 +8,12 @@ struct Speaker: Identifiable, Equatable {
     var isSpeaking = false
 }
 
+/// What the user's own microphone is doing.
+enum Microphone { case hidden, idle, speaking, muted }
+
+/// When the user sees their own microphone.
+enum OwnDisplay: String { case never, whileSpeaking, always }
+
 enum ConnectionStatus: Equatable {
     case needsSetup, waitingForDiscord, connecting, waitingForApproval, needsLogin, connected
     case failed(String)
@@ -51,20 +57,39 @@ final class VoiceState: ObservableObject {
         Speaker(id: "c", name: tr("Example 3"), isSpeaking: true),
     ]
 
+    /// Everyone in the voice channel, the user included.
     @Published var members: [Speaker] = []
+    /// The user's own Discord ID, known once logged in.
+    @Published var ownID: String?
+    @Published var ownDisplay = OwnDisplay.whileSpeaking
     @Published var connection = ConnectionStatus.needsSetup
     @Published var showEveryone = false
     @Published var isPlacing = false
     /// Whether problems are written on the overlay. The menu bar icon shows them in any case.
     @Published var showsProblems = false
 
-    /// The rows to draw. If not everyone fits, people who are speaking come before those who aren't.
+    /// The user has a row of their own instead of one among the others.
+    var others: [Speaker] { members.filter { $0.id != ownID } }
+
+    /// Nil takes up no space. `hidden` does, so the names below don't jump whenever the user talks.
+    var ownMicrophone: Microphone? {
+        guard ownDisplay != .never else { return nil }
+        if isPlacing { return .speaking }
+        guard let me = members.first(where: { $0.id == ownID }) else { return nil }
+        if me.isSpeaking && !me.isMuted { return .speaking }
+        guard ownDisplay == .always else { return .hidden }
+        return me.isMuted ? .muted : .idle
+    }
+
+    /// The rows to draw for the others. If not everyone fits, people who are speaking come before those who aren't.
     var visibleMembers: [Speaker] {
-        if isPlacing && members.isEmpty { return Self.samples }
-        let speaking = members.filter(\.isSpeaking)
-        guard showEveryone || isPlacing else { return Array(speaking.prefix(Self.maxRows)) }
-        if members.count <= Self.maxRows { return members }
-        let shown = Set((speaking + members.filter { !$0.isSpeaking }).prefix(Self.maxRows).map(\.id))
-        return members.filter { shown.contains($0.id) }
+        let others = others
+        if isPlacing && others.isEmpty { return Self.samples }
+        let speaking = others.filter(\.isSpeaking)
+        let maxRows = isPlacing ? 7 : Self.maxRows // leaves room for the button while placing
+        guard showEveryone || isPlacing else { return Array(speaking.prefix(maxRows)) }
+        if others.count <= maxRows { return others }
+        let shown = Set((speaking + others.filter { !$0.isSpeaking }).prefix(maxRows).map(\.id))
+        return others.filter { shown.contains($0.id) }
     }
 }
