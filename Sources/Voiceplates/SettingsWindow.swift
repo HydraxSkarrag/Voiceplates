@@ -11,6 +11,9 @@ final class SettingsModel: ObservableObject {
     @Published var selectedApps = Settings.selectedApps {
         didSet { Settings.selectedApps = selectedApps; appsChanged() }
     }
+    @Published var ignoreShortNoises = Settings.ignoreShortNoises {
+        didSet { Settings.ignoreShortNoises = ignoreShortNoises }
+    }
     @Published private(set) var loginStatus = LoginItem.status
     let appsChanged: () -> Void
     let togglePlacing: () -> Void
@@ -55,6 +58,10 @@ struct SettingsView: View {
                 Picker(tr("Others"), selection: stored(\.showEveryone) { Settings.showEveryone = $0 }) {
                     Text(tr("Only while they speak")).tag(false)
                     Text(tr("Everyone in the channel")).tag(true)
+                }
+                Toggle(isOn: $model.ignoreShortNoises) {
+                    Text(tr("Ignore short noises"))
+                    Text(tr("Coughs and clicks don’t show a name. Names appear a moment later."))
                 }
                 Picker(selection: stored(\.ownDisplay) { Settings.ownDisplay = $0 }) {
                     Text(tr("Never")).tag(OwnDisplay.never)

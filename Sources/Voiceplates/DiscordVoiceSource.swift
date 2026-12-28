@@ -5,6 +5,8 @@ import Foundation
 final class DiscordVoiceSource {
     private static let channelEvents = ["VOICE_STATE_CREATE", "VOICE_STATE_UPDATE", "VOICE_STATE_DELETE",
                                         "SPEAKING_START", "SPEAKING_STOP"]
+    /// How long someone has to speak before it shows, and how long a pause may be before they disappear.
+    private static let shortNoise = 0.4
     private typealias Reply = (_ data: Any?, _ error: String?) -> Void
 
     private let state: VoiceState
@@ -12,6 +14,8 @@ final class DiscordVoiceSource {
     private var replies: [String: Reply] = [:]
     private var channelID: String?
     private var retry: Timer?
+    /// Changes that take effect unless they turn out to be a short noise or a short pause, by user ID.
+    private var pendingSpeaking: [String: (speaking: Bool, timer: Timer)] = [:]
     /// Only a click on "connect" may open Discord's permission dialog, never a reconnect in mid-game.
     private var mayAskUser = false
 
@@ -48,6 +52,7 @@ final class DiscordVoiceSource {
         socket = nil
         replies = [:]
         channelID = nil
+        forgetPendingSpeaking()
         state.members = []
     }
 
@@ -169,6 +174,7 @@ final class DiscordVoiceSource {
             for event in Self.channelEvents { send("UNSUBSCRIBE", event: event, args: ["channel_id": old]) }
         }
         channelID = id
+        forgetPendingSpeaking()
         state.members = []
         guard let id else { return }
         for event in Self.channelEvents { send("SUBSCRIBE", event: event, args: ["channel_id": id]) }
@@ -182,11 +188,11 @@ final class DiscordVoiceSource {
         case "VOICE_CHANNEL_SELECT":
             follow(data["channel_id"] as? String)
         case "SPEAKING_START", "SPEAKING_STOP":
-            guard let id = data["user_id"] as? String,
-                  let index = state.members.firstIndex(where: { $0.id == id }) else { return }
-            state.members[index].isSpeaking = name == "SPEAKING_START"
+            guard let id = data["user_id"] as? String else { return }
+            speakingChanged(id, to: name == "SPEAKING_START")
         case "VOICE_STATE_CREATE", "VOICE_STATE_UPDATE":
             guard var member = Self.member(data) else { return }
+            if member.isMuted { forgetPendingSpeaking(of: member.id) }
             if let index = state.members.firstIndex(where: { $0.id == member.id }) {
                 member.isSpeaking = state.members[index].isSpeaking && !member.isMuted
                 state.members[index] = member
@@ -195,10 +201,40 @@ final class DiscordVoiceSource {
             }
         case "VOICE_STATE_DELETE":
             let id = (data["user"] as? [String: Any])?["id"] as? String
+            if let id { forgetPendingSpeaking(of: id) }
             state.members.removeAll { $0.id == id }
         default:
             break
         }
+    }
+
+    private func speakingChanged(_ id: String, to speaking: Bool) {
+        if let pending = pendingSpeaking[id], pending.speaking == speaking { return }
+        forgetPendingSpeaking(of: id)
+        guard let member = state.members.first(where: { $0.id == id }), member.isSpeaking != speaking else { return }
+        // the user themself wants to see at once whether the push-to-talk key works
+        guard Settings.ignoreShortNoises, id != state.ownID else { return setSpeaking(id, speaking) }
+        let timer = Timer.scheduledTimer(withTimeInterval: Self.shortNoise, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.pendingSpeaking[id] = nil
+                self?.setSpeaking(id, speaking)
+            }
+        }
+        pendingSpeaking[id] = (speaking, timer)
+    }
+
+    private func setSpeaking(_ id: String, _ speaking: Bool) {
+        guard let index = state.members.firstIndex(where: { $0.id == id }) else { return }
+        state.members[index].isSpeaking = speaking
+    }
+
+    private func forgetPendingSpeaking(of id: String) {
+        pendingSpeaking.removeValue(forKey: id)?.timer.invalidate()
+    }
+
+    private func forgetPendingSpeaking() {
+        pendingSpeaking.values.forEach { $0.timer.invalidate() }
+        pendingSpeaking = [:]
     }
 
     private static func member(_ data: [String: Any]) -> Speaker? {

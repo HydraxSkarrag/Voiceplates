@@ -25,6 +25,8 @@ raids in World of Warcraft.
 - **Stays where you put it.** Choose **Move Overlay** once and drag it into place.
 - Shows only the people speaking, or everyone in the channel with muted people
   marked.
+- **Ignores short noises**, so a cough or a click doesn't flash a name. You can
+  turn this off.
 - **Shows when you can be heard yourself:** a green badge while Discord sends
   your voice, handy with push-to-talk. If you like, it stays and turns grey when
   you are silent and red when you are muted.
@@ -100,7 +102,7 @@ testers in the portal. Everyone then enters the same Client ID.
 | An OAuth2 error while connecting | Check the redirect. It has to be exactly `http://127.0.0.1`, without a slash at the end. |
 | macOS asks for your keychain password | Happens after an update. Choose **Always Allow**. |
 | No names over the game | In the settings, choose **Whenever I’m in a voice channel**. If that helps, the game was not in the list of apps. If names show up on the desktop but not over the game, switch it to windowed mode. |
-| A warning sign in the menu bar | The connection needs you. The menu says why. |
+| An exclamation mark in the menu bar icon | The connection needs you. The menu says why. |
 
 ## Privacy
 
@@ -128,8 +130,7 @@ Orbolay can do a good deal more.
 
 ## Licence
 
-[MIT](LICENSE), except for the [icon](Resources/icon/LICENSE.txt), which is the
-logo of [hydrax.org](https://www.hydrax.org).
+[MIT](LICENSE)
 
 An unofficial fan project, not affiliated with Discord or Blizzard
 Entertainment. Discord and World of Warcraft are trademarks of their owners.

@@ -13,7 +13,7 @@ def person(uid, nick, **voice):
             "voice_state": {"mute": False, "self_mute": False, "suppress": False, **voice}}
 
 class Fake:
-    def __init__(self, token=None, login=False, deny=False, reject_refresh=False, bad_id=False, expire_auth=False, apps=None, own=None, everyone=False):
+    def __init__(self, token=None, login=False, deny=False, reject_refresh=False, bad_id=False, expire_auth=False, apps=None, own=None, everyone=False, short_noises=False):
         self.dir = tempfile.mkdtemp(prefix="vo", dir="/tmp" if len(tempfile.gettempdir()) > 70 else None)
         self.deny, self.reject_refresh, self.bad_id, self.expire_auth = deny, reject_refresh, bad_id, expire_auth
         self.calls, self.grants, self.lines, self.visible, self.menu, self.offered, self.drawn, self.subs = [], [], [], [], [], [], [], set()
@@ -33,7 +33,7 @@ class Fake:
         self.app = subprocess.Popen([APP, "-discordClientID", CLIENT, "-testSocketDirectory", self.dir, "-testTokenFile", self.token_file,
             "-testTokenURL", f"http://127.0.0.1:{self.http.server_port}/", "-testLogin", "YES" if login else "NO",
             "-onlyInSelectedApps", "YES" if apps else "NO", "-selectedApps", apps or "{}", "-showEveryone", "YES" if everyone else "NO",
-            *(["-ownDisplay", own] if own else [])], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+            "-ignoreShortNoises", "NO" if short_noises else "YES", *(["-ownDisplay", own] if own else [])], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
         threading.Thread(target=self.collect, daemon=True).start()
 
     def collect(self):
@@ -170,7 +170,7 @@ def user_declines():
 def shown_in_any_app():
     f = Fake(token=token(6)); yield f
     f.expect("connected []"); f.expect_visible(False)
-    assert f.menu == ["MENU Not set up yet | Connect to Discord … | Move Overlay | Settings … | Quit"], f.menu
+    assert f.menu == ["MENU Not set up yet | Connect to Discord … | Move Overlay | Settings … | About Voiceplates | Quit"], f.menu
     assert "World of Warcraft" in f.offered[0] and "Finder" in f.offered[0], f.offered
     f.join("A", person("1", "Anna")); f.expect("connected [Anna]"); f.expect_visible(True)
     f.join(None); f.expect("connected []"); f.expect_visible(False)
@@ -214,6 +214,28 @@ def own_microphone_and_everyone():
     f.expect_drawn("hidden [" + ",".join(f"P{n}" for n in range(1, 10)) + "]")
     f.event("SPEAKING_START", {"user_id": "10"}); f.expect_drawn("hidden [" + ",".join(f"P{n}" for n in [*range(1, 9), 10]) + "]")
 
+def short_noises_ignored():
+    f = Fake(token=token(6)); f.channel = {"id": "A", "voice_states": [person("1", "Anna"), person("2", "Tom"), person("me", "Ich")]}; yield f
+    start, stop = (lambda uid: f.event("SPEAKING_START", {"user_id": uid})), (lambda uid: f.event("SPEAKING_STOP", {"user_id": uid}))
+    f.expect_drawn("hidden []"); before = len(f.lines)
+    for _ in range(3): start("1"); time.sleep(0.15); stop("1"); time.sleep(0.15)  # coughs
+    start("1"); time.sleep(0.15); f.event("VOICE_STATE_UPDATE", person("1", "Anna", self_mute=True))  # muted before it showed
+    time.sleep(0.7); assert not any("Anna*" in l for l in f.lines[before:]), f.lines[before:]
+    f.event("VOICE_STATE_UPDATE", person("1", "Anna"))
+    began = time.time(); start("1"); time.sleep(0.3); start("1"); f.expect_drawn("hidden [Anna]"); took = time.time() - began
+    assert 0.35 < took < 0.68, took  # a repeated start must not begin the wait anew
+    before = len(f.drawn); stop("1"); time.sleep(0.15); start("1"); time.sleep(0.7)  # taking a breath
+    assert not any(l.endswith("[]") for l in f.drawn[before:]) and f.drawn[-1] == "DRAWN hidden [Anna]", f.drawn[before:]
+    stop("1"); f.expect_drawn("hidden []")
+    began = time.time(); start("me"); f.expect_drawn("speaking []"); assert time.time() - began < 0.3, "own voice is delayed"
+    start("2"); time.sleep(0.1); f.join("B", person("2", "Tom")); before = len(f.lines); time.sleep(0.7)
+    assert not any("Tom*" in l for l in f.lines[before:]), "carried over into another channel"
+
+def short_noises_shown():
+    f = Fake(token=token(6), short_noises=True); f.channel = {"id": "A", "voice_states": [person("1", "Anna")]}; yield f
+    f.expect("connected [Anna]"); began = time.time(); f.event("SPEAKING_START", {"user_id": "1"}); f.expect_drawn("none [Anna]"); assert time.time() - began < 0.3
+    f.event("SPEAKING_STOP", {"user_id": "1"}); f.expect_drawn("none []", 0.3)
+
 def wrong_id():
     f = Fake(login=True, bad_id=True); yield f
     f.expect('failed("Discord doesn’t know this Client ID.") []')
@@ -236,7 +258,8 @@ def run(test):
 
 tests = [first_login, follow_channels, discord_restart, renew_expired, renew_revoked_access, no_popup_in_game, user_declines, wrong_id,
          shown_in_any_app, shown_with_selected_app, hidden_without_selected_app,
-         own_microphone_always, own_microphone_while_speaking, own_microphone_never, own_microphone_and_everyone]
+         own_microphone_always, own_microphone_while_speaking, own_microphone_never, own_microphone_and_everyone,
+         short_noises_ignored, short_noises_shown]
 threads = [threading.Thread(target=run, args=(t,)) for t in tests]
 [t.start() for t in threads]; [t.join() for t in threads]
 for t in tests: print("OK  " if results[t.__name__] is True else "FAIL", t.__name__, "" if results[t.__name__] is True else results[t.__name__])

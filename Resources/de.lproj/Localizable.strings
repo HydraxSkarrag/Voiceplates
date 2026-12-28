@@ -60,3 +60,9 @@
 "Add App" = "App hinzufügen";
 "Other App …" = "Andere App …";
 "General" = "Allgemein";
+"Ignore short noises" = "Kurze Geräusche ignorieren";
+"Coughs and clicks don’t show a name. Names appear a moment later." = "Räuspern und Knacksen zeigen keinen Namen. Dafür erscheinen Namen einen Moment später.";
+"About Voiceplates" = "Über Voiceplates";
+"Free and open source (MIT License)" = "Kostenlos und quelloffen (MIT-Lizenz)";
+"Voiceplates on GitHub" = "Voiceplates auf GitHub";
+"Not affiliated with Discord or Blizzard." = "Kein offizielles Produkt von Discord oder Blizzard.";

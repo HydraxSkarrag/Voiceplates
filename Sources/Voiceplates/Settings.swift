@@ -14,6 +14,11 @@ enum Settings {
         set { defaults.set(newValue, forKey: "showEveryone") }
     }
 
+    static var ignoreShortNoises: Bool {
+        get { defaults.object(forKey: "ignoreShortNoises") == nil || defaults.bool(forKey: "ignoreShortNoises") }
+        set { defaults.set(newValue, forKey: "ignoreShortNoises") }
+    }
+
     static var ownDisplay: OwnDisplay {
         get { defaults.string(forKey: "ownDisplay").flatMap(OwnDisplay.init) ?? .whileSpeaking }
         set { defaults.set(newValue.rawValue, forKey: "ownDisplay") }

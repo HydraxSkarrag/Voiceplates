@@ -19,7 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         state.ownDisplay = Settings.ownDisplay
         state.showsProblems = Settings.onlyInSelectedApps
 
-        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         let menu = NSMenu()
         menu.autoenablesItems = false
         menu.delegate = self
@@ -74,8 +74,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func showIcon(problem: Bool) {
-        statusItem.button?.image = NSImage(systemSymbolName: problem ? "exclamationmark.bubble.fill" : "person.wave.2.fill",
-                                           accessibilityDescription: "Voiceplates")
+        statusItem.button?.image = MenuBarIcon.image(problem: problem)
     }
 
     @objc private func screensChanged() {
@@ -98,6 +97,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         add(state.isPlacing ? tr("Keep This Position") : tr("Move Overlay"), #selector(togglePlacing), to: menu)
         add(tr("Settings …"), #selector(openSettings), key: ",", to: menu)
         menu.addItem(.separator())
+        add(tr("About Voiceplates"), #selector(openAbout), to: menu)
         add(tr("Quit"), #selector(quit), to: menu)
     }
 
@@ -143,6 +143,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             settingsWindow = Self.window(title: tr("Voiceplates Settings"), SettingsView(model: model, state: state))
         }
         show(settingsWindow)
+    }
+
+    @objc private func openAbout() {
+        NSApp.activate()
+        NSApp.orderFrontStandardAboutPanel(options: [.credits: Self.credits()])
+    }
+
+    /// Shown along with the name, version and copyright, which come from Info.plist.
+    static func credits() -> NSAttributedString {
+        let centered = NSMutableParagraphStyle()
+        centered.alignment = .center
+        centered.paragraphSpacing = 6
+        let style: [NSAttributedString.Key: Any] = [
+            .font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.labelColor, .paragraphStyle: centered,
+        ]
+        let text = NSMutableAttributedString(string: tr("Free and open source (MIT License)") + "\n", attributes: style)
+        let link = style.merging([.link: URL(string: "https://github.com/HydraxSkarrag/Voiceplates")!]) { $1 }
+        text.append(NSAttributedString(string: tr("Voiceplates on GitHub"), attributes: link))
+        text.append(NSAttributedString(string: "\n" + tr("Not affiliated with Discord or Blizzard."), attributes: style))
+        return text
     }
 
     private static func window(title: String, _ view: some View) -> NSWindow {

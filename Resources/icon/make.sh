@@ -5,7 +5,6 @@ cd "${0:A:h}"
 work=$(mktemp -d)
 trap 'command rm -rf "$work"' EXIT
 chrome="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-cp knot.png "$work/"
 for kind in square tile; do
   python3 make_icon.py $kind > "$work/$kind.html"
   "$chrome" --headless=new --user-data-dir="$work/profile-$kind" --no-first-run --hide-scrollbars \
